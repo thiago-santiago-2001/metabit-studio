@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metabit | Document Intelligence Platform</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+    <style>
+        :root {
+            --metabit-navy: #020617;
+            --metabit-blue: #3b82f6;
+            --metabit-emerald: #10b981;
+            --metabit-gold: #f59e0b;
+            --metabit-purple: #8b5cf6;
+            --metabit-orange: #f97316;
+            --metabit-danger: #ef4444;
+            --metabit-gray: #64748b;
+            --bg: #f8fafc;
+            --header-h: 60px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html { height: 100vh; width: 100vw; overflow: hidden; font-family: 'Inter', sans-serif; background: var(--bg); }
+
+        .app-container { height: 100vh; display: flex; flex-direction: column; }
+        header { height: var(--header-h); padding: 0 30px; background: white; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; z-index: 100; }
+        .logo { font-weight: 800; font-size: 1.1rem; letter-spacing: -1px; cursor: pointer; }
+        .logo span { color: var(--metabit-blue); }
+
+        /* WELCOME VIEW GRID */
+        #welcome-view { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+        .cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; width: 100%; max-width: 1100px; padding: 20px; }
+        .card { background: white; padding: 25px; border-radius: 24px; border: 1px solid #e2e8f0; cursor: pointer; transition: 0.3s; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .card:hover { transform: translateY(-8px); border-color: var(--metabit-blue); box-shadow: 0 20px 40px rgba(0,0,0,0.05); }
+        .card i { font-size: 2.2rem; margin-bottom: 15px; }
+        .card h3 { font-size: 1rem; font-weight: 700; color: var(--metabit-navy); }
+
+        /* STUDIO VIEW */
+        #studio-view { display: none; height: calc(100vh - var(--header-h)); padding: 15px; gap: 15px; background: #f1f5f9; }
+        .studio-sidebar { width: 260px; background: white; border-radius: 20px; padding: 15px; display: flex; flex-direction: column; box-shadow: 0 4px 15px rgba(0,0,0,0.03); }
+        .thumbnail-container { flex: 1; margin: 15px 0; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; padding-right: 8px; border-top: 1px solid #f1f5f9; padding-top: 15px; }
+        .thumb-item { flex-shrink: 0; width: 100%; position: relative; cursor: pointer; border-radius: 10px; border: 3px solid transparent; transition: 0.2s; background: #f8fafc; aspect-ratio: 1 / 1.41; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .thumb-item.active { border-color: var(--metabit-blue); }
+        .thumb-item.is-excluded canvas { opacity: 0.3; filter: grayscale(1); }
+        .thumb-item.is-excluded::after { content: "\f057"; font-family: "Font Awesome 6 Free"; font-weight: 900; position: absolute; color: var(--metabit-danger); font-size: 2.5rem; }
+
+        /* VIEWER AREA */
+        .viewer-container { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+        .canvas-area { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; background: #e2e8f0; border-radius: 15px; overflow: hidden; }
+        .canvas-wrapper { position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.15); line-height: 0; }
+        canvas { display: block; max-width: 100%; max-height: 100%; }
+        .excluded-overlay { position: absolute; inset: 0; background: rgba(239, 68, 68, 0.3); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; color: var(--metabit-danger); font-weight: 900; font-size: 4rem; border: 12px solid var(--metabit-danger); text-transform: uppercase; }
+        .canvas-wrapper.is-excluded .excluded-overlay { display: flex; }
+
+        /* UI ELEMENTS */
+        .btn { width: 100%; padding: 12px; border-radius: 12px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; font-size: 0.85rem; margin-bottom: 5px; }
+        .btn-finish { background: var(--metabit-navy); color: white; margin-top: auto; padding: 15px; }
+        .btn-finish:hover { background: var(--metabit-blue); }
+        .btn-danger { background: #fee2e2; color: var(--metabit-danger); }
+        .btn-success { background: #d1fae5; color: var(--metabit-emerald); }
+        #loader { position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 1000; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        .nav-toolbar { background: white; height: 50px; border-radius: 25px; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 0 20px; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="loader">
+    <div style="width:40px; height:40px; border:4px solid #f3f3f3; border-top:4px solid var(--metabit-blue); border-radius:50%; animation:spin 1s linear infinite;"></div>
+    <p id="loader-text" style="margin-top:15px; font-weight:600;">Metabit Global Service...</p>
+</div>
+
+<div class="app-container">
+    <header>
+        <div class="logo" onclick="location.reload()">METABIT<span>.</span> STUDIO</div>
+        <div style="font-size: 0.75rem; font-weight: 700; color: var(--metabit-gray); letter-spacing: 1px;">QUANTUM DATA SUITE</div>
+    </header>
+
+    <div id="welcome-view">
+        <h1 style="margin-bottom:10px; font-size: 2.8rem; letter-spacing: -2.5px;">Metabit Platform.</h1>
+        <p style="color:var(--metabit-gray); margin-bottom:40px;">Soluções universais para gestão de documentos digitais.</p>
+        
+        <div class="cards-grid">
+            <div class="card" onclick="document.getElementById('merge-input').click()">
+                <i class="fa-solid fa-layer-group" style="color:var(--metabit-blue)"></i>
+                <h3>Merge PDF</h3>
+                <input type="file" id="merge-input" hidden multiple accept=".pdf" onchange="startMerge(this)">
+            </div>
+            <div class="card" onclick="document.getElementById('split-input').click()">
+                <i class="fa-solid fa-scissors" style="color:var(--metabit-emerald)"></i>
+                <h3>Atomic Split</h3>
+                <input type="file" id="split-input" hidden accept=".pdf" onchange="startStudio(this)">
+            </div>
+            <div class="card" onclick="document.getElementById('compress-input').click()">
+                <i class="fa-solid fa-compress" style="color:var(--metabit-orange)"></i>
+                <h3>Compressão</h3>
+                <input type="file" id="compress-input" hidden accept=".pdf" onchange="startCompression(this)">
+            </div>
+        </div>
+        <div class="cards-grid">
+            <div class="card" onclick="document.getElementById('excel-input').click()">
+                <i class="fa-solid fa-file-excel" style="color:var(--metabit-gold)"></i>
+                <h3>PDF to Excel</h3>
+                <input type="file" id="excel-input" hidden accept=".pdf" onchange="startExcelConversion(this)">
+            </div>
+            <div class="card" onclick="document.getElementById('word-input').click()">
+                <i class="fa-solid fa-file-word" style="color:var(--metabit-purple)"></i>
+                <h3>PDF to Word</h3>
+                <input type="file" id="word-input" hidden accept=".pdf" onchange="startWordConversion(this)">
+            </div>
+        </div>
+    </div>
+
+    <!-- STUDIO VIEW -->
+    <div id="studio-view">
+        <aside class="studio-sidebar">
+            <div id="active-pages-count" style="font-size:1rem; font-weight:700; margin-bottom:10px;">0 / 0</div>
+            <button class="btn" style="background:#f1f5f9; border: 1px solid #e2e8f0;" onclick="downloadCurrentPage()">Baixar Página Atual</button>
+            <div class="thumbnail-container" id="thumb-container"></div>
+            <button class="btn btn-danger" id="exclude-btn" onclick="togglePageStatus()">Excluir Página (BS)</button>
+            <button class="btn btn-success" id="restore-btn" onclick="togglePageStatus()" style="display:none;">Restaurar Página</button>
+            <button class="btn btn-finish" onclick="finalizeStudio()">GERAR PACOTE ZIP</button>
+        </aside>
+
+        <main class="viewer-container">
+            <div class="nav-toolbar">
+                <button style="background:none; border:none; cursor:pointer;" onclick="changePage(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+                <span id="page-indicator" style="font-weight:700; font-size:0.9rem;">Página 1 / 1</span>
+                <button style="background:none; border:none; cursor:pointer;" onclick="changePage(1)"><i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+            <div class="canvas-area" id="canvas-area">
+                <div class="canvas-wrapper" id="canvas-wrapper">
+                    <canvas id="pdf-render"></canvas>
+                    <div class="excluded-overlay">Removida</div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+    const { PDFDocument } = PDFLib;
+
+    let currentPdfDoc = null, pdfJSInstance = null, totalPages = 0, currentPageIdx = 1, pagesStatus = [], currentFileName = "";
+
+    function showLoader(show, text = "") {
+        document.getElementById('loader').style.display = show ? 'flex' : 'none';
+        document.getElementById('loader-text').innerText = text;
+    }
+
+    // --- MÓDULO WORD (NOVO) ---
+    async function startWordConversion(input) {
+        if (!input.files[0]) return;
+        const file = input.files[0];
+        showLoader(true, "Mapeando Fluxo de Texto...");
+        try {
+            const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            let fullText = "";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const pageText = content.items.map(item => item.str).join(" ");
+                fullText += `\n[PÁGINA ${i}]\n\n` + pageText + "\n";
+            }
+            // Criar DOCX-like format (HTML compatível com Word)
+            const docContent = `<html><body style="font-family:Arial"><h2>Metabit Word Export</h2>${fullText.replace(/\n/g, '<br>')}</body></html>`;
+            saveAs(new Blob([docContent], { type: "application/msword" }), file.name.replace(".pdf", "_Metabit.doc"));
+        } catch (e) { alert(e.message); } finally { showLoader(false); }
+    }
+
+    // --- MÓDULO COMPRESSÃO (NOVO) ---
+    async function startCompression(input) {
+        if (!input.files[0]) return;
+        const file = input.files[0];
+        showLoader(true, "Otimizando Estrutura Quantum...");
+        try {
+            const pdfDoc = await PDFDocument.load(await file.arrayBuffer());
+            // A compressão no pdf-lib é feita através da limpeza de objetos não utilizados durante o save
+            const compressedBytes = await pdfDoc.save({ useObjectStreams: true, addDefaultFont: false });
+            saveAs(new Blob([compressedBytes], { type: "application/pdf" }), file.name.replace(".pdf", "_Compressed.pdf"));
+        } catch (e) { alert(e.message); } finally { showLoader(false); }
+    }
+
+    // --- MÓDULO EXCEL ---
+    async function startExcelConversion(input) {
+        if (!input.files[0]) return;
+        const file = input.files[0];
+        showLoader(true, "Extraindo Tabelas...");
+        try {
+            const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            let csv = "\uFEFF";
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const lines = {};
+                content.items.forEach(item => {
+                    const y = Math.round(item.transform[5]);
+                    if (!lines[y]) lines[y] = [];
+                    lines[y].push(item);
+                });
+                Object.keys(lines).sort((a,b) => b-a).forEach(y => {
+                    csv += lines[y].sort((a,b) => a.transform[4]-b.transform[4]).map(it => `"${it.str}"`).join(";") + "\n";
+                });
+            }
+            saveAs(new Blob([csv], { type: "text/csv;charset=utf-8;" }), file.name.replace(".pdf", "_Data.csv"));
+        } catch (e) { alert(e.message); } finally { showLoader(false); }
+    }
+
+    // --- STUDIO & MERGE ---
+    async function startStudio(input) {
+        if (!input.files[0]) return;
+        const ab = await input.files[0].arrayBuffer();
+        currentFileName = input.files[0].name;
+        showLoader(true, "Iniciando Studio...");
+        pdfJSInstance = await pdfjsLib.getDocument({ data: ab.slice(0) }).promise;
+        currentPdfDoc = await PDFDocument.load(ab.slice(0));
+        totalPages = pdfJSInstance.numPages;
+        pagesStatus = new Array(totalPages).fill(true);
+        document.getElementById('welcome-view').style.display = 'none';
+        document.getElementById('studio-view').style.display = 'flex';
+        await generateThumbnails();
+        renderStudioPage(1);
+        showLoader(false);
+    }
+
+    async function generateThumbnails() {
+        const container = document.getElementById('thumb-container'); container.innerHTML = '';
+        for (let i = 1; i <= totalPages; i++) {
+            const div = document.createElement('div'); div.className = 'thumb-item'; div.id = `thumb-${i}`;
+            div.onclick = () => renderStudioPage(i);
+            const canvas = document.createElement('canvas'); div.appendChild(canvas);
+            const pg = await pdfJSInstance.getPage(i); const vp = pg.getViewport({ scale: 0.25 });
+            canvas.height = vp.height; canvas.width = vp.width;
+            await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+            container.appendChild(div);
+        }
+    }
+
+    async function renderStudioPage(n) {
+        currentPageIdx = n;
+        const pg = await pdfJSInstance.getPage(n);
+        const area = document.getElementById('canvas-area');
+        const sc = Math.min((area.clientWidth-40)/pg.getViewport({scale:1}).width, (area.clientHeight-40)/pg.getViewport({scale:1}).height);
+        const vp = pg.getViewport({ scale: sc });
+        const canvas = document.getElementById('pdf-render');
+        canvas.height = vp.height; canvas.width = vp.width;
+        await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        updateStudioUI();
+    }
+
+    function updateStudioUI() {
+        const ex = !pagesStatus[currentPageIdx-1];
+        document.getElementById('canvas-wrapper').classList.toggle('is-excluded', ex);
+        document.getElementById('exclude-btn').style.display = ex ? 'none' : 'block';
+        document.getElementById('restore-btn').style.display = ex ? 'block' : 'none';
+        document.getElementById('page-indicator').innerText = `Página ${currentPageIdx} / ${totalPages}`;
+        document.getElementById('active-pages-count').innerText = `${pagesStatus.filter(s=>s).length} / ${totalPages}`;
+        document.querySelectorAll('.thumb-item').forEach(e => e.classList.remove('active'));
+        const th = document.getElementById(`thumb-${currentPageIdx}`);
+        if(th) { th.classList.add('active'); th.classList.toggle('is-excluded', ex); th.scrollIntoView({behavior:'smooth', block:'nearest'}); }
+    }
+
+    function changePage(d) { if (currentPageIdx+d >= 1 && currentPageIdx+d <= totalPages) renderStudioPage(currentPageIdx+d); }
+    function togglePageStatus() { pagesStatus[currentPageIdx-1] = !pagesStatus[currentPageIdx-1]; updateStudioUI(); }
+    window.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') changePage(1); if (e.key === 'ArrowLeft') changePage(-1); if (e.key === 'Backspace') { e.preventDefault(); togglePageStatus(); } });
+
+    async function downloadCurrentPage() {
+        showLoader(true, "Gerando...");
+        const n = await PDFDocument.create(); const [p] = await n.copyPages(currentPdfDoc, [currentPageIdx-1]);
+        n.addPage(p); saveAs(new Blob([await n.save()]), `Página_${currentPageIdx}.pdf`); showLoader(false);
+    }
+
+    async function finalizeStudio() {
+        showLoader(true, "Criando ZIP...");
+        const zip = new JSZip();
+        for (let i=0; i<totalPages; i++) {
+            if (pagesStatus[i]) {
+                const n = await PDFDocument.create(); const [p] = await n.copyPages(currentPdfDoc, [i]);
+                n.addPage(p); zip.file(`Pagina_${i+1}.pdf`, await n.save());
+            }
+        }
+        saveAs(await zip.generateAsync({type:"blob"}), "Metabit_Studio_Pack.zip"); showLoader(false);
+    }
+
+    async function startMerge(input) {
+        showLoader(true, "Unindo...");
+        const m = await PDFDocument.create();
+        for (let f of input.files) {
+            const pdf = await PDFDocument.load(await f.arrayBuffer());
+            const ps = await m.copyPages(pdf, pdf.getPageIndices());
+            ps.forEach(p => m.addPage(p));
+        }
+        saveAs(new Blob([await m.save()]), "Metabit_Merged.pdf"); showLoader(false);
+    }
+</script>
+</body>
+</html>
